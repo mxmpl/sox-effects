@@ -75,6 +75,7 @@ def test_identity(lib: Lib, x: np.ndarray) -> None:
         ([["speed", "1.5"], ["rate", str(SR)]], (2, 10667), SR),
         ([["channels", "1"]], (1, SR), SR),
         ([["reverb", "50"]], (2, SR), SR),
+        ([["trim", "0", "0.5"], ["vol", "0.5"]], (2, SR // 2), SR),  # trim ends the stream early
     ],
 )
 def test_shape_and_rate(lib: Lib, x: np.ndarray, effects: list[list[str]], shape: tuple[int, int], rate: int) -> None:

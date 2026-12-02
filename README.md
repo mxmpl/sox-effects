@@ -13,10 +13,14 @@ pip install sox-effects
 You'll also need the SoX library on your system:
 
 ```sh
-apt install libsox3      # Debian / Ubuntu
+apt install sox          # Debian / Ubuntu
 dnf install sox          # Fedora / RHEL
 brew install sox         # macOS
 ```
+
+sox-effects only needs the library (`libsox3`, or `libsox-ng3` on Ubuntu >= 26.04, if you want to skip the CLI).
+Both the original SoX (14.4.x) and its fork [sox_ng](https://codeberg.org/sox_ng/sox_ng), which Ubuntu installs as
+`sox` since 26.04, are supported.
 
 It works with Python >= 3.12, on Linux and macOS.
 
@@ -76,7 +80,8 @@ out, sr = chain.apply(wav, 16000)
 
 `import sox_effects` always works; the SoX library is only loaded on the first call. If it can't be
 found, install it as shown above, or point `LIBSOX_PATH` to the library file (e.g.
-`libsox.so.3`).
+`libsox.so.3`, or `libsox_ng.so.3` for sox_ng). The error message lists the files that were tried, and the
+library's version if it was found but isn't supported.
 
 ## Development
 

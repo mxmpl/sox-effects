@@ -7,11 +7,10 @@
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 
-#include <algorithm>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -40,6 +39,7 @@ namespace libsox {
 // Every libsox function used below. Their types come from sox.h, so a mismatch is a compile error.
 #define LIBSOX_FUNCTIONS(X)                                                                        \
   X(sox_init)                                                                                      \
+  X(sox_version_info)                                                                              \
   X(sox_get_globals)                                                                               \
   X(sox_get_effect_fns)                                                                            \
   X(sox_find_effect)                                                                               \
@@ -48,13 +48,31 @@ namespace libsox {
   X(sox_create_effects_chain)                                                                      \
   X(sox_add_effect)                                                                                \
   X(sox_flow_effects)                                                                              \
-  X(sox_delete_effects_chain)
+  X(sox_delete_effects_chain)                                                                      \
+  X(sox_open_mem_read)                                                                             \
+  X(sox_open_memstream_write)                                                                      \
+  X(sox_close)
 
 struct Api {
 #define DECLARE(name) decltype(&::name) name;
   LIBSOX_FUNCTIONS(DECLARE)
 #undef DECLARE
 };
+
+// Start of sox_globals_t, up to the message handler, in SoX 14.4.x / sox_ng < 14.7 and in sox_ng >= 14.7.
+struct GlobalsHead {
+  unsigned verbosity;
+  sox_output_message_handler_t output_message_handler;
+};
+struct GlobalsHeadNg {
+  char* myname;
+  unsigned verbosity;
+  sox_output_message_handler_t output_message_handler;
+};
+static_assert(offsetof(sox_globals_t, output_message_handler) == offsetof(GlobalsHead, output_message_handler) ||
+                  offsetof(sox_globals_t, output_message_handler) ==
+                      offsetof(GlobalsHeadNg, output_message_handler),
+              "sox.h has an unknown sox_globals_t layout");
 
 // Last error reported by libsox on this thread; cleared before each libsox call we check.
 thread_local std::string last_error;
@@ -68,32 +86,50 @@ void on_message(unsigned level, const char*, const char* fmt, va_list ap) {
 
 Api load() {
   std::vector<std::string> candidates = {
-      "libsox.so.3", "libsox.so", "libsox.3.dylib", "libsox.dylib",
+      "libsox.so.3",       "libsox.so",       "libsox.3.dylib",    "libsox.dylib", // SoX
+      "libsox_ng.so.3",    "libsox_ng.so",    "libsox_ng.3.dylib", "libsox_ng.dylib", // sox_ng
 #ifdef __APPLE__
-      "/opt/homebrew/lib/libsox.3.dylib", "/opt/homebrew/lib/libsox.dylib",
+      "/opt/homebrew/lib/libsox.3.dylib",    "/opt/homebrew/lib/libsox.dylib",
+      "/opt/homebrew/lib/libsox_ng.3.dylib", "/opt/homebrew/lib/libsox_ng.dylib",
 #endif
   };
   if (const char* path = std::getenv("LIBSOX_PATH")) candidates = {path};
   void* handle = nullptr;
-  std::string errors;
+  std::string loaded, errors;
   for (const auto& name : candidates) {
-    if ((handle = dlopen(name.c_str(), RTLD_NOW | RTLD_LOCAL))) break;
+    if ((handle = dlopen(name.c_str(), RTLD_NOW | RTLD_LOCAL))) {
+      loaded = name;
+      break;
+    }
     const char* err = dlerror();
     errors += "\n  " + (err ? std::string(err) : name);
   }
   CHECK(handle != nullptr,
-        "could not load libsox. Install it (apt install libsox3, dnf install sox, "
-        "brew install sox), add its directory to the library search path, or set "
-        "LIBSOX_PATH to the library file. Tried:", errors);
+        "could not load libsox. Install it (apt/dnf/brew install sox), add its directory to the "
+        "library search path, or set LIBSOX_PATH to the library file. Tried:", errors);
   Api api;
 #define RESOLVE(name)                                                                              \
   api.name = reinterpret_cast<decltype(api.name)>(dlsym(handle, #name));                          \
-  CHECK(api.name != nullptr, "libsox is missing the symbol " #name);
+  CHECK(api.name != nullptr, loaded, " is missing the symbol " #name);
   LIBSOX_FUNCTIONS(RESOLVE)
 #undef RESOLVE
-  api.sox_get_globals()->output_message_handler = on_message;
-  api.sox_get_globals()->verbosity = 1;
-  CHECK(api.sox_init() == SOX_SUCCESS, "sox_init() failed");
+
+  // size, flags and version_code are at the same offsets in every version.
+  const sox_version_info_t* info = api.sox_version_info();
+  const unsigned code = info->version_code, major = code >> 16, minor = (code >> 8) & 0xff;
+  const std::string version = std::to_string(major) + "." + std::to_string(minor) + "." +
+                              std::to_string(code & 0xff);
+  CHECK(major == 14 && minor >= 4, loaded, " has version ", version,
+        ": only SoX 14.4.x and sox_ng 14.x are supported");
+  CHECK(info->flags & sox_version_have_memopen, loaded, " (version ", version,
+        ") was built without in-memory file support (fmemopen/open_memstream), which sox-effects needs");
+
+  void* globals = api.sox_get_globals();
+  if (minor >= 7) // sox_ng >= 14.7: `myname` comes first
+    static_cast<GlobalsHeadNg*>(globals)->output_message_handler = on_message;
+  else
+    static_cast<GlobalsHead*>(globals)->output_message_handler = on_message;
+  CHECK(api.sox_init() == SOX_SUCCESS, "sox_init() failed (", loaded, ", version ", version, ")");
   return api;
 }
 
@@ -107,11 +143,11 @@ const Api& api() {
 } // namespace libsox
 
 // ================================================================================================
-// 2. chain: sox effects chain on interleaved sample buffers
+// 2. chain: sox effects chain on interleaved float32 samples
 // ================================================================================================
 namespace chain {
 
-using Buffer = std::vector<sox_sample_t>;
+using Samples = std::vector<float>;
 using Effects = std::vector<std::vector<std::string>>;
 
 // Effects that read or write files, or are the CLI's own file input/output.
@@ -121,40 +157,7 @@ bool unsupported(const std::string& name) {
   return false;
 }
 
-// First effect of the chain: drains samples from a buffer.
-struct InPriv {
-  const Buffer* buf;
-  size_t pos;
-  unsigned channels;
-};
-
-int in_drain(sox_effect_t* e, sox_sample_t* obuf, size_t* osamp) {
-  auto* p = static_cast<InPriv*>(e->priv);
-  size_t n = std::min(*osamp - *osamp % p->channels, p->buf->size() - p->pos);
-  std::memcpy(obuf, p->buf->data() + p->pos, n * sizeof(sox_sample_t));
-  p->pos += n;
-  *osamp = n;
-  return p->pos == p->buf->size() ? SOX_EOF : SOX_SUCCESS;
-}
-
-// Last effect of the chain: appends everything it receives to a buffer.
-struct OutPriv {
-  Buffer* buf;
-};
-
-int out_flow(sox_effect_t* e, const sox_sample_t* ibuf, sox_sample_t*, size_t* isamp, size_t* osamp) {
-  Buffer* buf = static_cast<OutPriv*>(e->priv)->buf;
-  buf->insert(buf->end(), ibuf, ibuf + *isamp);
-  *osamp = 0;
-  return SOX_SUCCESS;
-}
-
-const sox_effect_handler_t in_handler{"buffer_input", nullptr, SOX_EFF_MCHAN, nullptr, nullptr,
-                                      nullptr, in_drain, nullptr, nullptr, sizeof(InPriv)};
-const sox_effect_handler_t out_handler{"buffer_output", nullptr, SOX_EFF_MCHAN, nullptr, nullptr,
-                                       out_flow, nullptr, nullptr, nullptr, sizeof(OutPriv)};
-
-// sox_add_effect copies the effect (taking over its priv), so we only free the struct itself.
+// sox_add_effect copies the effect (taking over its options, `priv`), so we only free the struct itself.
 struct FreeEffect {
   void operator()(sox_effect_t* e) const { std::free(e); }
 };
@@ -162,50 +165,75 @@ using Effect = std::unique_ptr<sox_effect_t, FreeEffect>;
 
 // Applies `effects` to the interleaved samples `in`, described by `sig`.
 // Returns the output samples, and updates `sig` to describe them (rate, channels).
-Buffer run(const Buffer& in, sox_signalinfo_t& sig, Effects effects) {
+Samples run(Samples& in, sox_signalinfo_t& sig, Effects effects) {
   const libsox::Api& sox = libsox::api();
   const sox_signalinfo_t in_sig = sig; // target signal: effects keep rate/channels unless told otherwise
   sox_encodinginfo_t enc{SOX_ENCODING_FLOAT, 32, 0, sox_option_default, sox_option_default,
                          sox_option_default, sox_false};
+
+  struct MemBuffer {
+    char* data = nullptr;
+    size_t size = 0;
+    ~MemBuffer() { std::free(data); }
+  } out;
+  auto close = [&sox](sox_format_t* f) { sox.sox_close(f); };
+  using File = std::unique_ptr<sox_format_t, decltype(close)>;
+  File in_file(nullptr, close), out_file(nullptr, close);
   auto delete_chain = [&sox](sox_effects_chain_t* c) { sox.sox_delete_effects_chain(c); };
   std::unique_ptr<sox_effects_chain_t, decltype(delete_chain)> ch(
       sox.sox_create_effects_chain(&enc, &enc), delete_chain);
-  Buffer out;
 
   auto add = [&](Effect e, const std::string& name) {
     libsox::last_error.clear();
     CHECK(sox.sox_add_effect(ch.get(), e.get(), &sig, &in_sig) == SOX_SUCCESS,
           "failed to add effect '", name, "': ", libsox::last_error);
   };
+  // `e` is freed on failure, but not its options (`priv`): their offset in sox_effect_t differs
+  // between libsox versions. They're small, and it only happens when raising an error.
+  auto create = [&](const char* name, std::vector<char*> argv) {
+    const sox_effect_handler_t* h = sox.sox_find_effect(name);
+    CHECK(h != nullptr, "libsox has no '", name, "' effect");
+    Effect e(sox.sox_create_effect(h));
+    CHECK(e != nullptr, "failed to create effect '", name, "'");
+    libsox::last_error.clear();
+    CHECK(sox.sox_effect_options(e.get(), static_cast<int>(argv.size()), argv.data()) == SOX_SUCCESS,
+          "invalid options for effect '", name, "': ", libsox::last_error);
+    return e;
+  };
 
-  Effect input(sox.sox_create_effect(&in_handler));
-  *static_cast<InPriv*>(input->priv) = {&in, 0, sig.channels};
-  add(std::move(input), "input");
+  // An empty input has nothing to flow (and fmemopen may refuse a 0-byte buffer): the effects are
+  // only added, to get the output rate/channels.
+  const bool empty = in.empty();
+  if (!empty) {
+    libsox::last_error.clear();
+    in_file.reset(sox.sox_open_mem_read(in.data(), in.size() * sizeof(float), &sig, &enc, "f32"));
+    CHECK(in_file != nullptr, "failed to open the input: ", libsox::last_error);
+    add(create("input", {reinterpret_cast<char*>(in_file.get())}), "input");
+  }
 
   for (auto& args : effects) {
     CHECK(!args.empty(), "empty effect");
     const std::string& name = args[0];
-    const sox_effect_handler_t* h = unsupported(name) ? nullptr : sox.sox_find_effect(name.c_str());
-    CHECK(h != nullptr, "unsupported effect: '", name, "'");
-    Effect e(sox.sox_create_effect(h));
+    CHECK(!unsupported(name) && sox.sox_find_effect(name.c_str()) != nullptr, "unsupported effect: '", name, "'");
     std::vector<char*> argv;
     for (size_t i = 1; i < args.size(); ++i) argv.push_back(args[i].data());
-    libsox::last_error.clear();
-    if (sox.sox_effect_options(e.get(), static_cast<int>(argv.size()), argv.data()) != SOX_SUCCESS) {
-      std::free(e->priv); // not yet handed over to the chain
-      fail("invalid options for effect '", name, "': ", libsox::last_error);
-    }
-    add(std::move(e), name);
+    add(create(name.c_str(), std::move(argv)), name);
   }
+  if (empty) return {};
 
-  Effect output(sox.sox_create_effect(&out_handler));
-  static_cast<OutPriv*>(output->priv)->buf = &out;
-  add(std::move(output), "output");
+  libsox::last_error.clear();
+  out_file.reset(sox.sox_open_memstream_write(&out.data, &out.size, &sig, &enc, "f32", nullptr));
+  CHECK(out_file != nullptr, "failed to open the output: ", libsox::last_error);
+  add(create("output", {reinterpret_cast<char*>(out_file.get())}), "output");
 
   libsox::last_error.clear();
   sox.sox_flow_effects(ch.get(), nullptr, nullptr);
   CHECK(libsox::last_error.empty(), "sox_flow_effects failed: ", libsox::last_error);
-  return out;
+  ch.reset();
+  out_file.reset(); // flushes the output into `out`
+
+  const float* samples = reinterpret_cast<const float*>(out.data);
+  return Samples(samples, samples + out.size / sizeof(float));
 }
 
 } // namespace chain
@@ -242,26 +270,24 @@ std::tuple<Output, int64_t> apply_effects(Input waveform, int64_t sample_rate,
     // `waveform` keeps the input alive, so its memory can be read without the GIL.
     nb::gil_scoped_release no_gil;
 
-    // float32 array (any strides) -> interleaved int32 samples. Values outside [-1, 1] clip.
-    SOX_SAMPLE_LOCALS;
-    size_t clips = 0;
-    chain::Buffer in(static_cast<size_t>(C * T));
+    // float32 array (any strides) -> interleaved float32. libsox clips values outside [-1, 1].
+    chain::Samples in(static_cast<size_t>(C * T));
     for (int64_t t = 0; t < T; ++t)
       for (int64_t c = 0; c < C; ++c)
-        in[t * C + c] = SOX_FLOAT_32BIT_TO_SAMPLE(x[c * sc + t * st], clips);
+        in[t * C + c] = x[c * sc + t * st];
 
     sox_signalinfo_t sig{static_cast<sox_rate_t>(sample_rate), static_cast<unsigned>(C), 32,
                          static_cast<sox_uint64_t>(in.size()), nullptr};
-    const chain::Buffer out = chain::run(in, sig, std::move(effects));
+    const chain::Samples out = chain::run(in, sig, std::move(effects));
 
-    // interleaved int32 samples -> float32 buffer in the input layout
+    // interleaved float32 -> float32 buffer in the input layout
     oC = sig.channels;
     oT = static_cast<int64_t>(out.size()) / oC;
     rate = static_cast<int64_t>(sig.rate);
     yp = new float[static_cast<size_t>(oC * oT)];
     for (int64_t t = 0; t < oT; ++t)
       for (int64_t c = 0; c < oC; ++c)
-        yp[channels_first ? c * oT + t : t * oC + c] = SOX_SAMPLE_TO_FLOAT_32BIT(out[t * oC + c], clips);
+        yp[channels_first ? c * oT + t : t * oC + c] = out[t * oC + c];
   }
 
   nb::capsule owner(yp, [](void* p) noexcept { delete[] static_cast<float*>(p); });
