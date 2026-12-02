@@ -76,6 +76,102 @@ out, sr = chain.apply(wav, 16000)
   (lambdas can't be pickled).
 - Effects that read or write files (`spectrogram`, `noiseprof`, `noisered`, `splice`) aren't supported.
 
+## Available effects
+
+The effects come from the SoX library loaded at run time, so `sox_effects.effect_names()` is the authoritative list
+for your system. Effects marked *optional* are only there if the library was built with them. Effects that read or
+write files (`noiseprof`, `noisered`, `spectrogram`, `splice`) aren't supported. Descriptions are summarised from
+the SoX and sox_ng manuals; see them for the arguments.
+
+<details>
+<summary>SoX 14.4.2 (latest release of the original SoX): 60 effects</summary>
+
+| Effect | Description |
+|---|---|
+| `allpass` | Two-pole all-pass filter: changes the phase around a frequency, not the amplitude. |
+| `band` | Band-pass filter with a logarithmic roll-off, tuned for pitched audio (`-n` for noise). |
+| `bandpass` | Two-pole Butterworth band-pass filter. |
+| `bandreject` | Two-pole Butterworth band-reject (notch) filter. |
+| `bass` | Boost or cut the low frequencies (shelving tone control). |
+| `bend` | Bend the pitch by given amounts over given time ranges. |
+| `biquad` | Biquad IIR filter with explicit coefficients. |
+| `channels` | Change the number of channels (mixing or duplicating). |
+| `chorus` | Chorus: adds delayed, modulated copies of the signal. |
+| `compand` | Compress or expand the dynamic range. |
+| `contrast` | Make the audio sound louder, similar to compression. |
+| `dcshift` | Add (or remove) a DC offset. |
+| `deemph` | CD (IEC 60908) de-emphasis, a treble-cut shelving filter (44.1 or 48 kHz). |
+| `delay` | Delay channels so that they start at given positions. |
+| `dither` | Add dither noise to mask quantisation distortion. |
+| `downsample` | Keep one sample out of every *factor*, without anti-alias filtering. |
+| `earwax` | Headphone cues for 44.1 kHz stereo, moving the stereo image out of the head. |
+| `echo` | Add echoes. |
+| `echos` | Add a sequence of echoes. |
+| `equalizer` | Two-pole peaking EQ: boost or cut around a frequency. |
+| `fade` | Fade in and/or out (linear, logarithmic, sine, ...). |
+| `fir` | FIR filter with given coefficients (inline or from a file). |
+| `flanger` | Flanging effect. |
+| `gain` | Gain in dB, with options to normalise (`-n`), limit, or keep headroom. |
+| `highpass` | High-pass filter, single- or double-pole. |
+| `hilbert` | Hilbert transform filter (90° phase shift). |
+| `ladspa` | Run a LADSPA plugin. *Optional at build time.* |
+| `loudness` | Gain with ISO 226 equal-loudness equalisation. |
+| `lowpass` | Low-pass filter, single- or double-pole. |
+| `mcompand` | Multi-band compander. |
+| `norm` | Normalise to a peak level (alias for `gain -n`). |
+| `oops` | Out Of Phase Stereo: twin mono from left − right ("karaoke" vocal removal). |
+| `overdrive` | Non-linear distortion. |
+| `pad` | Insert silence at the start, the end, or given positions. |
+| `phaser` | Phaser effect. |
+| `pitch` | Change the pitch, keeping the tempo. |
+| `rate` | Resample to a new sample rate, with selectable quality. |
+| `remix` | Select, mix and reorder channels. |
+| `repeat` | Repeat the audio a number of times. |
+| `reverb` | Add reverberation. |
+| `reverse` | Reverse the audio. |
+| `riaa` | RIAA vinyl playback equalisation (44.1, 48, 88.2 or 96 kHz). |
+| `silence` | Remove silence at the start, the end, or throughout. |
+| `sinc` | Kaiser-windowed sinc low-pass, high-pass, band-pass or band-reject filter. |
+| `speed` | Change the speed: pitch and tempo together. |
+| `stat` | Print time and frequency statistics on stderr; the audio is unchanged. |
+| `stats` | Print per-channel statistics on stderr; the audio is unchanged. |
+| `stretch` | Change the duration, keeping the pitch (simpler than `tempo`). |
+| `swap` | Swap pairs of channels. |
+| `synth` | Generate tones or noise, or mix or modulate the audio with them. |
+| `tempo` | Change the tempo, keeping the pitch (WSOLA). |
+| `treble` | Boost or cut the high frequencies (shelving tone control). |
+| `tremolo` | Tremolo (low-frequency amplitude modulation). |
+| `trim` | Keep or cut portions of the audio at given positions. |
+| `upsample` | Insert zeros between samples (integer factor), without filtering. |
+| `vad` | Voice activity detection: trims silence and background noise before the speech. |
+| `vol` | Change the volume (amplitude, power or dB), with an optional limiter. |
+
+These are in SoX 14.4.2 but not in its manual:
+
+| Effect | Description |
+|---|---|
+| `divide` | Divide each channel by the first one. *Experimental* (removed in sox_ng). |
+| `firfit` | Filter whose frequency response follows a spline through frequency/gain points. |
+| `speexdsp` | Speex automatic gain control, denoising and dereverberation. *Optional at build time.* |
+
+</details>
+
+<details>
+<summary><a href="https://codeberg.org/sox_ng/sox_ng">sox_ng</a> 14.9.0.1 (latest release): 65 effects</summary>
+
+sox_ng has all the SoX effects above except `divide`, plus:
+
+| Effect | Description |
+|---|---|
+| `centercut` | Move the centre of a stereo signal into a third channel (2 → 3 channels). |
+| `dolbyb` | Dolby B noise-reduction decoding or encoding. *Optional at build time.* |
+| `dop` | DSD over PCM: pack 1-bit DSD into 24-bit PCM samples. |
+| `saturation` | Saturation, from subtle warmth to fuzz (tanh, sqrt or diode). |
+| `sdm` | 1-bit sigma-delta modulator producing DSD. |
+| `softvol` | Volume multiplier, automatically reduced to avoid clipping. |
+
+</details>
+
 ## Troubleshooting
 
 `import sox_effects` always works; the SoX library is only loaded on the first call. If it can't be
