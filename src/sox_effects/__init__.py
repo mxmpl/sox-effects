@@ -2,7 +2,7 @@ import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from . import _C  # ty: ignore[missing-module-member]
+from . import _core
 
 __all__ = ["EffectChain", "apply_effects", "effect_names"]
 
@@ -33,13 +33,13 @@ def apply_effects[A](
     """
     if getattr(array, "requires_grad", False):  # otherwise torch's DLPack export fails with an obscure error
         raise ValueError("SoX effects aren't differentiable: call .detach() first to apply them without gradients")
-    out, sr = _C.apply_effects(array, sample_rate, effects, channels_first)
+    out, sr = _core.apply_effects(array, sample_rate, effects, channels_first)
     return _same_library(array, out), sr
 
 
 def effect_names() -> list[str]:
     """Names of the effects available in the linked libsox."""
-    return _C.effect_names()
+    return _core.effect_names()
 
 
 class EffectChain:

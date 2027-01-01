@@ -249,26 +249,26 @@ namespace ops {
 using Input = nb::ndarray<nb::ro>;
 using Output = nb::ndarray<nb::array_api, float, nb::ndim<2>>;
 
-std::tuple<Output, int64_t> apply_effects(Input waveform, int64_t sample_rate,
+std::tuple<Output, int64_t> apply_effects(Input array, int64_t sample_rate,
                                           chain::Effects effects, bool channels_first) {
-  if (waveform.device_type() != nb::device::cpu::value)
-    throw nb::type_error("waveform must be on the CPU");
-  if (waveform.dtype() != nb::dtype<float>()) throw nb::type_error("waveform must be float32");
-  if (waveform.ndim() != 2)
-    throw nb::value_error(("waveform must be 2D, got " + std::to_string(waveform.ndim()) + "D").c_str());
+  if (array.device_type() != nb::device::cpu::value)
+    throw nb::type_error("array must be on the CPU");
+  if (array.dtype() != nb::dtype<float>()) throw nb::type_error("array must be float32");
+  if (array.ndim() != 2)
+    throw nb::value_error(("array must be 2D, got " + std::to_string(array.ndim()) + "D").c_str());
   if (sample_rate <= 0) throw nb::value_error("sample_rate must be positive");
 
   const int cdim = channels_first ? 0 : 1;
-  const int64_t C = static_cast<int64_t>(waveform.shape(cdim));
-  const int64_t T = static_cast<int64_t>(waveform.shape(1 - cdim));
-  const int64_t sc = waveform.stride(cdim), st = waveform.stride(1 - cdim); // in elements
-  if (C == 0) throw nb::value_error("waveform must have at least one channel");
-  const float* x = static_cast<const float*>(waveform.data());
+  const int64_t C = static_cast<int64_t>(array.shape(cdim));
+  const int64_t T = static_cast<int64_t>(array.shape(1 - cdim));
+  const int64_t sc = array.stride(cdim), st = array.stride(1 - cdim); // in elements
+  if (C == 0) throw nb::value_error("array must have at least one channel");
+  const float* x = static_cast<const float*>(array.data());
 
   float* yp = nullptr;
   int64_t oC = 0, oT = 0, rate = 0;
   {
-    // `waveform` keeps the input alive, so its memory can be read without the GIL.
+    // `array` keeps the input alive, so its memory can be read without the GIL.
     nb::gil_scoped_release no_gil;
 
     // float32 array (any strides) -> interleaved float32. libsox clips values outside [-1, 1].
@@ -309,8 +309,8 @@ std::vector<std::string> effect_names() {
 
 } // namespace ops
 
-NB_MODULE(_C, m) {
-  m.def("apply_effects", &ops::apply_effects, nb::arg("waveform"), nb::arg("sample_rate"),
+NB_MODULE(_core, m) {
+  m.def("apply_effects", &ops::apply_effects, nb::arg("array"), nb::arg("sample_rate"),
         nb::arg("effects"), nb::arg("channels_first") = true,
         "Apply a sox effects chain to a CPU float32 2D array. Returns a DLPack array and the sample rate.");
   m.def("effect_names", &ops::effect_names, "Names of the effects available in the linked libsox.");
