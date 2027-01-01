@@ -63,7 +63,10 @@ class EffectChain:
         return lambda *args: EffectChain((*self.effects, (name, *args)))
 
     def __dir__(self) -> list[str]:
-        return [*super().__dir__(), *effect_names()]
+        try:
+            return [*super().__dir__(), *effect_names()]
+        except RuntimeError:  # libsox can't be loaded
+            return [*super().__dir__()]
 
     def resolve(self) -> list[list[str]]:
         """The concrete effect list for one application, with callables evaluated."""

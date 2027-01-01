@@ -160,7 +160,7 @@ These are in SoX 14.4.2 but not in its manual:
 </details>
 
 <details>
-<summary><a href="https://codeberg.org/sox_ng/sox_ng">sox_ng</a> 14.9.0.1 (latest release): 65 effects</summary>
+<summary><a href="https://codeberg.org/sox_ng/sox_ng">sox_ng</a> 14.9.0.2 (latest release): 65 effects</summary>
 
 sox_ng has all the SoX effects above except `divide`, plus:
 
@@ -179,8 +179,8 @@ sox_ng has all the SoX effects above except `divide`, plus:
 
 `import sox_effects` always works; the SoX library is only loaded on the first call. If it can't be
 found, install it as shown above, or point `LIBSOX_PATH` to the library file (e.g.
-`libsox.so.3`, or `libsox_ng.so.3` for sox_ng). The error message lists the files that were tried, and the
-library's version if it was found but isn't supported.
+`libsox.so.3`, or `libsox_ng.so.3`, `.so.4` or `.so.5` for sox_ng, depending on its version). The error message
+lists the files that were tried, and the library's version if it was found but isn't supported.
 
 ## Development
 

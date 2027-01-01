@@ -1,6 +1,7 @@
 import functools
 import gc
 import operator
+import os
 import random
 import shutil
 import subprocess
@@ -288,6 +289,13 @@ def test_effects_as_tuples(x: np.ndarray) -> None:
 
 def test_effect_chain_dir() -> None:
     assert {"apply", "resolve", *se.effect_names()} <= set(dir(EffectChain()))
+
+
+def test_effect_chain_dir_without_libsox() -> None:
+    code = "import sox_effects as se; names = dir(se.EffectChain()); print('apply' in names, 'rate' in names)"
+    env = {**os.environ, "LIBSOX_PATH": "/nonexistent"}
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, env=env).stdout
+    assert out == "True False\n"
 
 
 @pytest.mark.parametrize(("sample_rate", "factor", "expected"), [(22050, "0.7", 15435), (44100, "1.13", 49833)])

@@ -88,10 +88,12 @@ void on_message(unsigned level, const char*, const char* fmt, va_list ap) {
 Api load() {
   std::vector<std::string> candidates = {
       "libsox.so.3",       "libsox.so",       "libsox.3.dylib",    "libsox.dylib", // SoX
-      "libsox_ng.so.5",    "libsox_ng.so.4",  // sox_ng >= 14.8.1, 14.7.2
-      "libsox_ng.so.3",    "libsox_ng.so",    "libsox_ng.3.dylib", "libsox_ng.dylib", // sox_ng
+      "libsox_ng.so.5",    "libsox_ng.5.dylib", // sox_ng >= 14.8.1
+      "libsox_ng.so.4",    "libsox_ng.4.dylib", // sox_ng 14.7.2
+      "libsox_ng.so.3",    "libsox_ng.so",    "libsox_ng.3.dylib", "libsox_ng.dylib", // other sox_ng
 #ifdef __APPLE__
       "/opt/homebrew/lib/libsox.3.dylib",    "/opt/homebrew/lib/libsox.dylib",
+      "/opt/homebrew/lib/libsox_ng.5.dylib", "/opt/homebrew/lib/libsox_ng.4.dylib",
       "/opt/homebrew/lib/libsox_ng.3.dylib", "/opt/homebrew/lib/libsox_ng.dylib",
 #endif
   };
@@ -107,7 +109,7 @@ Api load() {
     errors += "\n  " + (err ? std::string(err) : name);
   }
   CHECK(handle != nullptr,
-        "could not load libsox. Install it (apt/dnf/brew install sox), add its directory to the "
+        "could not load libsox. Install it (apt/dnf/brew install sox, or apk add sox), add its directory to the "
         "library search path, or set LIBSOX_PATH to the library file. Tried:", errors);
   Api api;
 #define RESOLVE(name)                                                                              \
@@ -189,7 +191,7 @@ Samples run(Samples& in, sox_signalinfo_t& sig, Effects effects) {
     libsox::last_error.clear();
     if (sox.sox_add_effect(ch.get(), e.get(), &sig, &in_sig) == SOX_SUCCESS) return;
     if (sox.sox_version_info()->version_code >= SOX_LIB_VERSION(14, 8, 0))
-      (void)e.release(); // on failure, sox_ng >= 14.8 has already freed it
+      (void)e.release(); // sox_ng >= 14.8 frees it, unless only a later channel failed (small leak)
     fail("failed to add effect '", name, "': ", libsox::last_error);
   };
   // `e` is freed on failure, but not its options (`priv`): their offset in sox_effect_t differs
