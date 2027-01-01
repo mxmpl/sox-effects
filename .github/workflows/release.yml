@@ -14,12 +14,9 @@ jobs:
   ci:
     name: CI
     uses: $/.github/workflows/ci.yml
-    # The called jobs can't get more than what is granted here: this is the union of what they request.
+    # The called jobs can't get more than what is granted here.
     permissions:
       security-events: write # Upload zizmor's SARIF report
-      artifact-metadata: write # Create the artifact storage record
-      attestations: write # Write the build provenance to the repository attestation store
-      id-token: write # Sigstore signing of the provenance
 
   publish-to-pypi:
     name: Publish to PyPI
@@ -28,6 +25,7 @@ jobs:
     environment:
       name: publish-to-pypi
     permissions:
+      attestations: write # Write the build provenance to the repository attestation store
       id-token: write # Needed for trusted publishing, and to sign the attestations
     steps:
       - name: Download all dists
@@ -36,6 +34,11 @@ jobs:
           pattern: dist-*
           merge-multiple: true
           path: dist/
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

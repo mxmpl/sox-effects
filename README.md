@@ -74,14 +74,16 @@ out, sr = chain.apply(wav, 16000)
 - **Parallelism.** Threads run in parallel, but `DataLoader` worker processes are the safer choice.
   With `spawn`/`forkserver` workers, use regular functions instead of lambdas in an `EffectChain`
   (lambdas can't be pickled).
+- **Noise is the same in every process.** SoX's noise generator always starts from the same state, so
+  `DataLoader` workers all draw the same noise with `synth` (e.g. `whitenoise`), and so does every new run.
+  For random noise, add it with your array library instead.
 - Effects that read or write files (`spectrogram`, `noiseprof`, `noisered`, `splice`) aren't supported.
 
 ## Available effects
 
 The effects come from the SoX library loaded at run time, so `sox_effects.effect_names()` is the authoritative list
-for your system. Effects marked *optional* are only there if the library was built with them. Effects that read or
-write files (`noiseprof`, `noisered`, `spectrogram`, `splice`) aren't supported. Descriptions are summarised from
-the SoX and sox_ng manuals; see them for the arguments.
+for your system. Effects marked *optional* are only there if the library was built with them. Descriptions are
+summarised from the SoX and sox_ng manuals; see them for the arguments.
 
 <details>
 <summary>SoX 14.4.2 (latest release of the original SoX): 60 effects</summary>

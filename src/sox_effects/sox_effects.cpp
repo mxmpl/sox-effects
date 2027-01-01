@@ -7,6 +7,7 @@
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 
+#include <cmath>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
@@ -283,7 +284,7 @@ std::tuple<Output, int64_t> apply_effects(Input waveform, int64_t sample_rate,
     // interleaved float32 -> float32 buffer in the input layout
     oC = sig.channels;
     oT = static_cast<int64_t>(out.size()) / oC;
-    rate = static_cast<int64_t>(sig.rate);
+    rate = std::llround(sig.rate);
     yp = new float[static_cast<size_t>(oC * oT)];
     for (int64_t t = 0; t < oT; ++t)
       for (int64_t c = 0; c < oC; ++c)

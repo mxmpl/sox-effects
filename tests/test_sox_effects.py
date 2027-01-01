@@ -207,6 +207,15 @@ def test_torch_requires_grad(x: np.ndarray) -> None:
     assert_allclose(y.numpy(), x, atol=1e-7, rtol=0)
 
 
+class _TensorSubclass(torch.Tensor):
+    pass
+
+
+def test_torch_subclass(x: np.ndarray) -> None:
+    y, _ = se.apply_effects(torch.from_numpy(x).as_subclass(_TensorSubclass), SR, [])
+    assert isinstance(y, torch.Tensor)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no CUDA device")
 def test_torch_cuda_rejected(x: np.ndarray) -> None:
     with pytest.raises(TypeError, match="CPU"):
@@ -258,6 +267,26 @@ def test_effect_names() -> None:
 def test_bad_effects(x: np.ndarray, effects: list[list[str]], match: str) -> None:
     with pytest.raises(RuntimeError, match=match):
         se.apply_effects(x, SR, effects)
+
+
+def test_effect_names_is_a_fresh_list() -> None:
+    se.effect_names().clear()
+    assert se.effect_names()
+
+
+def test_effects_as_tuples(x: np.ndarray) -> None:
+    y, _ = se.apply_effects(x, SR, (("vol", "0.5"),))
+    assert_allclose(y, 0.5 * x, atol=1e-7, rtol=0)
+
+
+def test_effect_chain_dir() -> None:
+    assert {"apply", "resolve", *se.effect_names()} <= set(dir(EffectChain()))
+
+
+@pytest.mark.parametrize(("sample_rate", "factor", "expected"), [(22050, "0.7", 15435), (44100, "1.13", 49833)])
+def test_rate_is_rounded(x: np.ndarray, sample_rate: int, factor: str, expected: int) -> None:
+    _, sr = se.apply_effects(x, sample_rate, [["speed", factor]])  # the product is just below `expected`
+    assert sr == expected
 
 
 def test_bad_sample_rate(x: np.ndarray) -> None:

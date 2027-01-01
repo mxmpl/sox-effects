@@ -13,6 +13,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Multimedia :: Sound/Audio",
   "Topic :: Scientific/Engineering",
 ]
@@ -36,12 +37,13 @@ requires = ["nanobind>=3.1.0", "scikit-build-core>=1.1.1", "setuptools-scm>=10.3
 build-backend = "scikit_build_core.build"
 
 [tool.cibuildwheel]
-build = "cp312-*"  # abi3: a single wheel per platform covers Python >= 3.12
+build-frontend = "uv"
+build = ["cp312-*", "cp313-*", "cp314-*", "cp315-*"]
 skip = "*-musllinux_*"
-test-command = "python -c \"import sox_effects; assert sox_effects.effect_names()\""
+test-command = "uv run --project {project} --active --locked --only-group test pytest {project}/tests"
 
 [tool.cibuildwheel.linux]
-# sox.h for the build (sox-devel is in PowerTools on manylinux_2_28, CRB on manylinux_2_34), libsox for the test.
+# sox.h for the build (sox-devel is in PowerTools on manylinux_2_28, CRB on manylinux_2_34), sox for the tests.
 before-all = "dnf install -y 'dnf-command(config-manager)' && (dnf config-manager --set-enabled powertools || dnf config-manager --set-enabled crb) && dnf install -y sox-devel"
 
 [tool.cibuildwheel.macos]
