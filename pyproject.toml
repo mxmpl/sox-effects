@@ -27,9 +27,12 @@ Repository = "https://github.com/mxmpl/sox-effects"
 [dependency-groups]
 test = [
   "jax>=0.12.0",
+  "torch>=2.10",
+  { include-group = "test-numpy" },
+]
+test-numpy = [
   "numpy>=2.2.6",
   "pytest>=9.2.0",
-  "torch>=2.10",
 ]
 
 [build-system]
@@ -39,12 +42,16 @@ build-backend = "scikit_build_core.build"
 [tool.cibuildwheel]
 build-frontend = "uv"
 build = ["cp312-*", "cp313-*", "cp314-*", "cp315-*"]
-skip = "*-musllinux_*"
 test-command = "uv run --project {project} --active --locked --only-group test pytest {project}/tests"
 
 [tool.cibuildwheel.linux]
 # sox.h for the build (sox-devel is in PowerTools on manylinux_2_28, CRB on manylinux_2_34), sox for the tests.
 before-all = "dnf install -y 'dnf-command(config-manager)' && (dnf config-manager --set-enabled powertools || dnf config-manager --set-enabled crb) && dnf install -y sox-devel"
+
+[[tool.cibuildwheel.overrides]]
+select = "*-musllinux_*"
+before-all = "apk add sox-dev"
+test-command = "uv run --project {project} --active --locked --only-group test-numpy pytest {project}/tests"
 
 [tool.cibuildwheel.macos]
 before-all = "brew install sox"

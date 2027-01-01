@@ -88,6 +88,7 @@ void on_message(unsigned level, const char*, const char* fmt, va_list ap) {
 Api load() {
   std::vector<std::string> candidates = {
       "libsox.so.3",       "libsox.so",       "libsox.3.dylib",    "libsox.dylib", // SoX
+      "libsox_ng.so.5",    "libsox_ng.so.4",  // sox_ng >= 14.8.1, 14.7.2
       "libsox_ng.so.3",    "libsox_ng.so",    "libsox_ng.3.dylib", "libsox_ng.dylib", // sox_ng
 #ifdef __APPLE__
       "/opt/homebrew/lib/libsox.3.dylib",    "/opt/homebrew/lib/libsox.dylib",
@@ -186,8 +187,10 @@ Samples run(Samples& in, sox_signalinfo_t& sig, Effects effects) {
 
   auto add = [&](Effect e, const std::string& name) {
     libsox::last_error.clear();
-    CHECK(sox.sox_add_effect(ch.get(), e.get(), &sig, &in_sig) == SOX_SUCCESS,
-          "failed to add effect '", name, "': ", libsox::last_error);
+    if (sox.sox_add_effect(ch.get(), e.get(), &sig, &in_sig) == SOX_SUCCESS) return;
+    if (sox.sox_version_info()->version_code >= SOX_LIB_VERSION(14, 8, 0))
+      (void)e.release(); // on failure, sox_ng >= 14.8 has already freed it
+    fail("failed to add effect '", name, "': ", libsox::last_error);
   };
   // `e` is freed on failure, but not its options (`priv`): their offset in sox_effect_t differs
   // between libsox versions. They're small, and it only happens when raising an error.

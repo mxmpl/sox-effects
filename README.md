@@ -15,6 +15,7 @@ You'll also need the SoX library on your system:
 ```sh
 apt install sox          # Debian / Ubuntu
 dnf install sox          # Fedora / RHEL
+apk add sox              # Alpine
 brew install sox         # macOS
 ```
 

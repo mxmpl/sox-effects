@@ -91,7 +91,8 @@ jobs:
           name: dist-sdist
           path: dist/*.tar.gz
 
-  # Test other cases: sox_ng, building from the sdist, and the lowest supported dependencies.
+  # Test other cases: sox_ng (Ubuntu's version and the latest one), building from the sdist, and the lowest supported
+  # dependencies.
   test:
     name: Test ${{ matrix.dist }} (${{ matrix.os }}, ${{ matrix.resolution }} dependencies)
     runs-on: ${{ matrix.os }}
@@ -106,7 +107,7 @@ jobs:
           - os: ubuntu-26.04 # sox_ng
             dist: dist-sdist
             resolution: lowest-direct
-          - os: macos-latest
+          - os: macos-latest # latest sox_ng
             dist: dist-sdist
             resolution: lowest-direct
     steps:
@@ -121,7 +122,7 @@ jobs:
 
       - name: Install SoX (macOS)
         if: runner.os == 'macOS'
-        run: brew install sox
+        run: brew install sox_ng
 
       - name: Download dist
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -137,7 +138,10 @@ jobs:
           python-version: "3.12"
 
       - name: Install dist
-        run: uv venv && uv pip install --resolution ${{ matrix.resolution }} --group test dist/*
+        run: |
+          rm -f dist/*musllinux* # Keep only the wheel for this platform
+          uv venv
+          uv pip install --resolution ${{ matrix.resolution }} --group test dist/*
 
       - name: Run tests
         run: uv run --no-sync pytest

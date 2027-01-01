@@ -649,6 +649,10 @@ test = [
     { name = "pytest" },
     { name = "torch" },
 ]
+test-numpy = [
+    { name = "numpy" },
+    { name = "pytest" },
+]
 
 [package.metadata]
 
@@ -658,6 +662,10 @@ test = [
     { name = "numpy", specifier = ">=2.2.6" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "torch", specifier = ">=2.10" },
+]
+test-numpy = [
+    { name = "numpy", specifier = ">=2.2.6" },
+    { name = "pytest", specifier = ">=9.2.0" },
 ]
 
 [[package]]
