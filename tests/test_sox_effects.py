@@ -217,7 +217,7 @@ class _Augmented(Dataset):
     def __len__(self) -> int:
         return 8
 
-    def __getitem__(self, i: int) -> torch.Tensor:  # ty: ignore[invalid-method-override]
+    def __getitem__(self, index: int) -> torch.Tensor:
         return se.apply_effects(torch.randn(1, SR) * 0.1, SR, HEAVY)[0]
 
 

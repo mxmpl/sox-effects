@@ -3,7 +3,7 @@ from collections.abc import Callable
 from functools import cache
 from typing import Any
 
-from . import _C as _C  # ty: ignore[import-not-found]
+from . import _C as _C  # ty: ignore[missing-module-member]
 
 __all__ = ["EffectChain", "apply_effects", "effect_names"]
 
